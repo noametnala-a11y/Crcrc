@@ -1,0 +1,211 @@
+<meta name='viewport' content='width=device-width, initial-scale=1'/><!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>SonicShare Clean</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="container">
+        <h1>SonicShare Clean</h1>
+
+        <div class="tabs">
+            <button id="tabSend" class="active">Émettre</button>
+            <button id="tabReceive">Recevoir</button>
+        </div>
+
+        <!-- EMISSION -->
+        <div id="sendPanel" class="panel">
+            <textarea id="messageInput" placeholder="Écris ton message ici..."></textarea>
+            <input type="file" id="fileInput" accept="image/*">
+            <button id="sendBtn">Lancer l'émission</button>
+            <div id="sendStatus"></div>
+        </div>
+
+        <!-- RECEPTION -->
+        <div id="receivePanel" class="panel hidden">
+            <button id="receiveBtn">Activer le micro</button>
+            <div id="receiveStatus">En attente...</div>
+            <div id="receivedContent"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html><style>body {
+    background-color: #0f172a;
+    color: white;
+    font-family: Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 40px;
+}
+
+.container {
+    width: 400px;
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 20px;
+}
+
+.tabs {
+    display: flex;
+    margin-bottom: 15px;
+}
+
+.tabs button {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    cursor: pointer;
+    background: #1e293b;
+    color: white;
+}
+
+.tabs button.active {
+    background: #38bdf8;
+}
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.hidden {
+    display: none;
+}
+
+textarea {
+    height: 80px;
+    padding: 10px;
+    background: #1e293b;
+    color: white;
+    border: none;
+}
+
+button {
+    padding: 10px;
+    border: none;
+    cursor: pointer;
+    background: #38bdf8;
+    color: white;
+}
+
+#receivedContent img {
+    max-width: 100%;
+    margin-top: 10px;
+}</style><script>let audioCtx;
+let analyser;
+let isReceiving = false;
+
+// =======================
+// NAVIGATION
+// =======================
+
+const tabSend = document.getElementById("tabSend");
+const tabReceive = document.getElementById("tabReceive");
+const sendPanel = document.getElementById("sendPanel");
+const receivePanel = document.getElementById("receivePanel");
+
+tabSend.addEventListener("click", () => {
+    tabSend.classList.add("active");
+    tabReceive.classList.remove("active");
+    sendPanel.classList.remove("hidden");
+    receivePanel.classList.add("hidden");
+});
+
+tabReceive.addEventListener("click", () => {
+    tabReceive.classList.add("active");
+    tabSend.classList.remove("active");
+    receivePanel.classList.remove("hidden");
+    sendPanel.classList.add("hidden");
+});
+
+// =======================
+// EMISSION
+// =======================
+
+document.getElementById("sendBtn").addEventListener("click", async () => {
+
+    const text = document.getElementById("messageInput").value;
+    if (!text) return;
+
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const freq0 = 1200;
+    const freq1 = 1800;
+    const duration = 0.1;
+
+    let time = audioCtx.currentTime + 0.2;
+
+    function playTone(freq) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(time);
+        osc.stop(time + duration);
+        time += duration;
+    }
+
+    const binary = text.split("")
+        .map(c => c.charCodeAt(0).toString(2).padStart(8, "0"))
+        .join("");
+
+    for (let bit of binary) {
+        playTone(bit === "1" ? freq1 : freq0);
+    }
+
+    document.getElementById("sendStatus").innerText = "Message envoyé.";
+});
+
+// =======================
+// RECEPTION
+// =======================
+
+document.getElementById("receiveBtn").addEventListener("click", async () => {
+
+    if (isReceiving) return;
+
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+    const source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 2048;
+
+    source.connect(analyser);
+
+    isReceiving = true;
+    document.getElementById("receiveStatus").innerText = "Écoute active...";
+
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+    function listen() {
+
+        if (!isReceiving) return;
+
+        analyser.getByteFrequencyData(dataArray);
+
+        let maxVal = 0;
+        let index = 0;
+
+        for (let i = 0; i < dataArray.length; i++) {
+            if (dataArray[i] > maxVal) {
+                maxVal = dataArray[i];
+                index = i;
+            }
+        }
+
+        requestAnimationFrame(listen);
+    }
+
+    listen();
+});</script>
